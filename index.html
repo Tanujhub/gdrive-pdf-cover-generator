@@ -111,8 +111,10 @@
               <span>पोस्टर अपलोड करते ही उससे ऑटोमैटिक टाइटल निकालें (Hindi + English OCR)</span>
             </label>
             <div id="ocrSuggestionBox" class="ocr-suggestion" hidden>
-              <span id="ocrSuggestionText"></span>
-              <button id="applyOcrBtn" type="button" class="btn btn-ghost-sm">टाइटल में लगाएं</button>
+              <div class="ocr-suggestion-head">
+                <span id="ocrSuggestionText">पोस्टर से मिले संभावित टाइटल (चुनने के लिए टैप करें):</span>
+              </div>
+              <div id="ocrCandidatesList" class="ocr-candidates"></div>
             </div>
           </div>
 

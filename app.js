@@ -30,7 +30,7 @@
   const autoOcrToggle = document.getElementById("autoOcrToggle");
   const ocrSuggestionBox = document.getElementById("ocrSuggestionBox");
   const ocrSuggestionText = document.getElementById("ocrSuggestionText");
-  const applyOcrBtn = document.getElementById("applyOcrBtn");
+  const ocrCandidatesList = document.getElementById("ocrCandidatesList");
 
   const mergePdfInput = document.getElementById("mergePdfInput");
   const clearMergePdfBtn = document.getElementById("clearMergePdfBtn");
@@ -44,7 +44,6 @@
   let posterImage = null;
   let posterFileName = "";
   let lastAutoTitle = "";
-  let pendingOcrSuggestion = null;
   let ocrRunId = 0;
   let existingPdfBytes = null;
   let previewTimer = null;
@@ -189,18 +188,42 @@
     previewTimer = setTimeout(refreshPreview, 60);
   }
 
+  function renderCandidateChips(candidates) {
+    ocrCandidatesList.innerHTML = "";
+    if (!candidates || candidates.length === 0) {
+      ocrSuggestionBox.hidden = true;
+      return;
+    }
+    candidates.forEach((candidateText) => {
+      const chip = document.createElement("button");
+      chip.type = "button";
+      chip.className = "ocr-chip";
+      chip.textContent = candidateText;
+      chip.addEventListener("click", () => {
+        titleInput.value = candidateText;
+        lastAutoTitle = candidateText;
+        refreshPreview();
+        showStatus("चयनित टाइटल लागू किया गया: " + candidateText, "success");
+      });
+      ocrCandidatesList.appendChild(chip);
+    });
+    ocrSuggestionBox.hidden = false;
+  }
+
   async function extractTitleFromPoster(forceOverwrite) {
     if (!posterImage || !window.PosterOcrHelper) return;
     const currentRun = ++ocrRunId;
     ocrSuggestionBox.hidden = true;
     scanPosterBtn.disabled = true;
-    showStatus("पोस्टर से टाइटल पढ़ा जा रहा है (Hindi/English OCR)...", "success");
+    showStatus("पोस्टर से एडवांस मल्टी-पास OCR चल रहा है (Hindi/English)...", "success");
 
+    let passCount = 0;
     const res = await window.PosterOcrHelper.runPosterOcr(posterImage, posterFileName, (m) => {
       if (currentRun !== ocrRunId) return;
-      const pct = Math.round((m.progress || 0) * 100);
       if (m.status === "recognizing text") {
-        showStatus("पोस्टर से टाइटल पढ़ा जा रहा है (" + pct + "%)...", "success");
+        if (m.progress === 0) passCount++;
+        const pct = Math.round((m.progress || 0) * 100);
+        showStatus("पोस्टर हेडलाइन स्कैन हो रही है (पास " + Math.max(1, passCount) + "/3 · " + pct + "%)...", "success");
       }
     });
 
@@ -221,14 +244,15 @@
       refreshPreview();
       showStatus(
         res.source === "ocr"
-          ? "पोस्टर से टाइटल अपने-आप भर दिया गया: " + res.title
+          ? "पोस्टर से हेडलाइन टाइटल भर दिया गया: " + res.title
           : "पोस्टर फ़ाइल नाम से टाइटल भरा गया: " + res.title,
         "success"
       );
+      ocrSuggestionText.textContent = "अन्य मिले हुए विकल्प (चाहें तो बदलें):";
+      renderCandidateChips((res.candidates || []).slice(1));
     } else {
-      pendingOcrSuggestion = res.title;
-      ocrSuggestionText.textContent = "पोस्टर से मिला टाइटल: " + res.title;
-      ocrSuggestionBox.hidden = false;
+      ocrSuggestionText.textContent = "पोस्टर से मिले टाइटल विकल्प (लागू करने के लिए टैप करें):";
+      renderCandidateChips(res.candidates || [res.title]);
       clearStatus();
     }
   }
@@ -263,7 +287,7 @@
     ocrRunId++;
     posterImage = null;
     posterFileName = "";
-    pendingOcrSuggestion = null;
+    ocrCandidatesList.innerHTML = "";
     ocrSuggestionBox.hidden = true;
     posterInput.value = "";
     posterThumb.removeAttribute("src");
@@ -306,15 +330,6 @@
   scanPosterBtn.addEventListener("click", (e) => {
     e.stopPropagation();
     extractTitleFromPoster(true);
-  });
-
-  applyOcrBtn.addEventListener("click", () => {
-    if (!pendingOcrSuggestion) return;
-    titleInput.value = pendingOcrSuggestion;
-    lastAutoTitle = pendingOcrSuggestion;
-    pendingOcrSuggestion = null;
-    ocrSuggestionBox.hidden = true;
-    refreshPreview();
   });
 
   posterDropzone.addEventListener("dragover", (e) => {
