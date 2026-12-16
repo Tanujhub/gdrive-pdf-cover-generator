@@ -1,6 +1,7 @@
 (function () {
   "use strict";
 
+  const MAX_LINKS = 10;
   const {
     CANVAS_WIDTH,
     CANVAS_HEIGHT,
@@ -11,10 +12,11 @@
 
   const form = document.getElementById("pdfForm");
   const titleInput = document.getElementById("titleInput");
-  const driveUrlInput = document.getElementById("driveUrlInput");
+  const linksContainer = document.getElementById("linksContainer");
+  const addLinkBtn = document.getElementById("addLinkBtn");
+  const linkCountBadge = document.getElementById("linkCountBadge");
   const directDownloadToggle = document.getElementById("directDownloadToggle");
   const subtitleInput = document.getElementById("subtitleInput");
-  const buttonLabelInput = document.getElementById("buttonLabelInput");
   const themeSelect = document.getElementById("themeSelect");
 
   const posterDropzone = document.getElementById("posterDropzone");
@@ -33,6 +35,7 @@
   const resetBtn = document.getElementById("resetBtn");
   const previewCanvas = document.getElementById("previewCanvas");
 
+  let linkRows = [{ label: "Download Now / डाउनलोड करें", url: "" }];
   let posterImage = null;
   let existingPdfBytes = null;
   let previewTimer = null;
@@ -48,22 +51,122 @@
     statusBox.textContent = "";
   }
 
+  function updateLinkCountUI() {
+    linkCountBadge.textContent = linkRows.length + " लिंक";
+    addLinkBtn.disabled = linkRows.length >= MAX_LINKS;
+    addLinkBtn.textContent =
+      linkRows.length >= MAX_LINKS
+        ? "अधिकतम " + MAX_LINKS + " लिंक जोड़े जा सकते हैं"
+        : "+ एक और लिंक जोड़ें (Optional)";
+  }
+
+  function renderLinkRows() {
+    linksContainer.innerHTML = "";
+    linkRows.forEach((row, index) => {
+      const card = document.createElement("div");
+      card.className = "link-item";
+
+      const head = document.createElement("div");
+      head.className = "link-item-head";
+
+      const title = document.createElement("span");
+      title.className = "link-item-title";
+      title.textContent = index === 0 ? "लिंक #1 (मुख्य)" : "लिंक #" + (index + 1) + " (वैकल्पिक)";
+      head.appendChild(title);
+
+      if (index > 0) {
+        const removeBtn = document.createElement("button");
+        removeBtn.type = "button";
+        removeBtn.className = "btn btn-danger-sm";
+        removeBtn.textContent = "हटाएं";
+        removeBtn.addEventListener("click", () => {
+          linkRows.splice(index, 1);
+          renderLinkRows();
+          refreshPreview();
+        });
+        head.appendChild(removeBtn);
+      }
+
+      const grid = document.createElement("div");
+      grid.className = "link-item-grid";
+
+      const labelInput = document.createElement("input");
+      labelInput.type = "text";
+      labelInput.maxLength = 48;
+      labelInput.placeholder = index === 0 ? "बटन नाम (जैसे Part 1 / Download)" : "बटन नाम (जैसे Part " + (index + 1) + ")";
+      labelInput.value = row.label;
+      labelInput.addEventListener("input", () => {
+        row.label = labelInput.value;
+        schedulePreview();
+      });
+
+      const urlInput = document.createElement("input");
+      urlInput.type = "url";
+      urlInput.placeholder = "https://drive.google.com/file/d/... या /folders/...";
+      urlInput.value = row.url;
+      urlInput.required = index === 0;
+      urlInput.addEventListener("input", () => {
+        row.url = urlInput.value;
+        schedulePreview();
+      });
+
+      grid.appendChild(labelInput);
+      grid.appendChild(urlInput);
+      card.appendChild(head);
+      card.appendChild(grid);
+      linksContainer.appendChild(card);
+    });
+
+    updateLinkCountUI();
+  }
+
   function getConfig(strict) {
-    const rawUrl = driveUrlInput.value.trim();
-    let finalUrl = rawUrl;
-    if (rawUrl) {
+    const resolvedLinks = [];
+    for (let i = 0; i < linkRows.length; i++) {
+      const row = linkRows[i];
+      const rawUrl = (row.url || "").trim();
+      const label = (row.label || "").trim();
+
+      if (!rawUrl) {
+        if (strict && i === 0) {
+          throw new Error("कृपया कम से कम मुख्य Google Drive लिंक दर्ज करें।");
+        }
+        if (strict && label) {
+          throw new Error("लिंक #" + (i + 1) + " का Google Drive URL खाली है।");
+        }
+        if (!strict && i === 0) {
+          resolvedLinks.push({
+            label: label || "Download Now / डाउनलोड करें",
+            url: "",
+          });
+        }
+        continue;
+      }
+
+      let finalUrl = rawUrl;
       try {
         finalUrl = normalizeDriveUrl(rawUrl, directDownloadToggle.checked);
       } catch (err) {
-        if (strict) throw err;
+        if (strict) {
+          throw new Error("लिंक #" + (i + 1) + ": " + err.message);
+        }
       }
+
+      resolvedLinks.push({
+        label: label || (linkRows.length === 1 ? "Download Now / डाउनलोड करें" : "Download Part " + (i + 1)),
+        url: finalUrl,
+      });
     }
+
+    if (strict && resolvedLinks.length === 0) {
+      throw new Error("कृपया कम से कम एक मान्य Google Drive लिंक दर्ज करें।");
+    }
+
     return {
       title: titleInput.value.trim(),
       subtitle: subtitleInput.value.trim(),
-      buttonLabel: buttonLabelInput.value.trim() || "Download Now / डाउनलोड करें",
       theme: themeSelect.value,
-      finalUrl,
+      links: resolvedLinks,
       posterImage,
     };
   }
@@ -117,7 +220,17 @@
     return (cleaned || "download-link") + ".pdf";
   }
 
-  [titleInput, driveUrlInput, subtitleInput, buttonLabelInput].forEach((el) => {
+  addLinkBtn.addEventListener("click", () => {
+    if (linkRows.length >= MAX_LINKS) return;
+    if (linkRows.length === 1 && linkRows[0].label === "Download Now / डाउनलोड करें") {
+      linkRows[0].label = "Download Part 1";
+    }
+    linkRows.push({ label: "Download Part " + (linkRows.length + 1), url: "" });
+    renderLinkRows();
+    refreshPreview();
+  });
+
+  [titleInput, subtitleInput].forEach((el) => {
     el.addEventListener("input", schedulePreview);
   });
   [directDownloadToggle, themeSelect].forEach((el) => {
@@ -177,17 +290,27 @@
 
   demoBtn.addEventListener("click", () => {
     titleInput.value = "350+ तंत्र-मंत्र दुर्लभ eBook कलेक्शन";
-    driveUrlInput.value = "https://drive.google.com/file/d/1TVEjXj8GgQHLQeWru5OjIEtOqeWP-oCN/view?usp=sharing";
-    subtitleInput.value = "नीचे दिए गए बटन या लिंक पर क्लिक करके सभी PDF किताबें तुरंत डाउनलोड करें";
-    buttonLabelInput.value = "Download Now / डाउनलोड करें";
+    subtitleInput.value = "नीचे दिए बटन पर क्लिक करके दोनों भाग Google Drive से डाउनलोड करें";
     themeSelect.value = "saffron";
+    linkRows = [
+      {
+        label: "Part 1 — Main eBook Bundle",
+        url: "https://drive.google.com/drive/folders/1TVEjXj8GgQHLQeWru5OjIEtOqeWP-oCN",
+      },
+      {
+        label: "Part 2 — Bonus PDF Collection",
+        url: "https://drive.google.com/file/d/138Z9nbI75DEqJj6a3wDdZ2OHXGATzojg/view?usp=sharing",
+      },
+    ];
+    renderLinkRows();
     clearStatus();
     refreshPreview();
   });
 
   resetBtn.addEventListener("click", () => {
     form.reset();
-    buttonLabelInput.value = "Download Now / डाउनलोड करें";
+    linkRows = [{ label: "Download Now / डाउनलोड करें", url: "" }];
+    renderLinkRows();
     clearPoster();
     mergePdfInput.value = "";
     existingPdfBytes = null;
@@ -212,13 +335,6 @@
       config = getConfig(true);
     } catch (err) {
       showStatus(err.message, "error");
-      driveUrlInput.focus();
-      return;
-    }
-
-    if (!config.finalUrl) {
-      showStatus("कृपया Google Drive लिंक दर्ज करें।", "error");
-      driveUrlInput.focus();
       return;
     }
 
@@ -233,7 +349,7 @@
       const hiResCanvas = document.createElement("canvas");
       hiResCanvas.width = CANVAS_WIDTH;
       hiResCanvas.height = CANVAS_HEIGHT;
-      const { buttonRect, linkRect } = renderCoverCanvas(hiResCanvas, config);
+      const { linkAnnotations } = renderCoverCanvas(hiResCanvas, config);
 
       const pngBlob = await new Promise((resolve) =>
         hiResCanvas.toBlob(resolve, "image/png")
@@ -242,10 +358,8 @@
 
       const pdfBytes = await buildPdfBytes({
         title: config.title,
-        finalUrl: config.finalUrl,
         pngBytes,
-        buttonRect,
-        linkRect,
+        linkAnnotations,
         existingPdfBytes,
       });
 
@@ -259,7 +373,12 @@
       anchor.remove();
       setTimeout(() => URL.revokeObjectURL(blobUrl), 5000);
 
-      showStatus("PDF तैयार होकर डाउनलोड हो गया! पहले पेज पर क्लिकेबल Google Drive लिंक जुड़ गया है।", "success");
+      showStatus(
+        "PDF तैयार होकर डाउनलोड हो गया! पहले पेज पर " +
+          config.links.length +
+          " क्लिकेबल लिंक जुड़ गए हैं।",
+        "success"
+      );
     } catch (err) {
       console.error(err);
       showStatus("PDF बनाते समय त्रुटि आई: " + (err.message || err), "error");
@@ -269,6 +388,7 @@
     }
   });
 
+  renderLinkRows();
   if (document.fonts && document.fonts.ready) {
     document.fonts.ready.then(refreshPreview);
   }

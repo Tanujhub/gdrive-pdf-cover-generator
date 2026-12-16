@@ -101,7 +101,6 @@
 
     const host = parsed.hostname.toLowerCase();
     if (host.includes("drive.google.com")) {
-      // Leave folder URLs as-is since folders cannot use uc?export=download.
       if (parsed.pathname.includes("/folders/")) {
         return parsed.toString();
       }
@@ -127,7 +126,6 @@
       if (ctx.measureText(candidate).width <= maxWidth) {
         current = candidate;
       } else if (!current) {
-        // Hard-break long unbroken strings such as URLs.
         let chunk = "";
         for (const ch of word) {
           if (ctx.measureText(chunk + ch).width > maxWidth && chunk) {
@@ -147,6 +145,16 @@
     return lines;
   }
 
+  function ellipsizeText(ctx, text, maxWidth) {
+    const str = String(text || "");
+    if (ctx.measureText(str).width <= maxWidth) return str;
+    let out = str;
+    while (out.length > 4 && ctx.measureText(out + "...").width > maxWidth) {
+      out = out.slice(0, -1);
+    }
+    return out + "...";
+  }
+
   function drawRoundedRect(ctx, x, y, w, h, r) {
     const radius = Math.min(r, w / 2, h / 2);
     ctx.beginPath();
@@ -158,9 +166,34 @@
     ctx.closePath();
   }
 
+  function toPdfRect(x, y, w, h) {
+    const toPdfX = (cx) => (cx / CANVAS_WIDTH) * PDF_WIDTH;
+    const toPdfY = (cy) => PDF_HEIGHT - (cy / CANVAS_HEIGHT) * PDF_HEIGHT;
+    return [toPdfX(x), toPdfY(y + h), toPdfX(x + w), toPdfY(y)];
+  }
+
+  function resolveLinks(config) {
+    if (Array.isArray(config.links) && config.links.length > 0) {
+      return config.links.map((item, idx) => ({
+        label:
+          (item.label || "").trim() ||
+          (config.links.length === 1
+            ? "Download Now / डाउनलोड करें"
+            : "Download Link " + (idx + 1)),
+        url: (item.url || "").trim() || "https://drive.google.com/file/d/your-link",
+      }));
+    }
+    return [
+      {
+        label: (config.buttonLabel || "").trim() || "Download Now / डाउनलोड करें",
+        url: (config.finalUrl || "").trim() || "https://drive.google.com/file/d/your-link",
+      },
+    ];
+  }
+
   /**
    * Render the cover page onto a 1240x1754 canvas (or scaled preview canvas)
-   * and return exact PDF-point rectangles for clickable link annotations.
+   * and return exact PDF-point rectangles for every clickable link annotation.
    */
   function renderCoverCanvas(canvas, config) {
     const ctx = canvas.getContext("2d");
@@ -173,8 +206,7 @@
     const theme = THEMES[config.theme] || THEMES.saffron;
     const title = (config.title || "").trim() || "आपका ई-बुक / फ़ाइल टाइटल";
     const subtitle = (config.subtitle || "").trim();
-    const buttonLabel = (config.buttonLabel || "").trim() || "Download Now / डाउनलोड करें";
-    const displayUrl = (config.finalUrl || "").trim() || "https://drive.google.com/file/d/your-link";
+    const links = resolveLinks(config);
 
     // Background gradient
     const bgGrad = ctx.createLinearGradient(0, 0, 0, CANVAS_HEIGHT);
@@ -198,7 +230,7 @@
     const badgeW = 340;
     const badgeH = 54;
     const badgeX = (CANVAS_WIDTH - badgeW) / 2;
-    const badgeY = 112;
+    const badgeY = 108;
     drawRoundedRect(ctx, badgeX, badgeY, badgeW, badgeH, 27);
     ctx.fillStyle = theme.badgeBg;
     ctx.fill();
@@ -211,56 +243,72 @@
     // Title at top
     const textMaxW = cardW - 120;
     ctx.fillStyle = theme.titleColor;
-    ctx.font = '800 58px "Noto Sans Devanagari", "Inter", sans-serif';
+    ctx.font = '800 56px "Noto Sans Devanagari", "Inter", sans-serif';
     const titleLines = wrapLines(ctx, title, textMaxW).slice(0, 4);
-    let cursorY = 235;
-    const titleLineHeight = 76;
+    let cursorY = 228;
     for (const line of titleLines) {
       ctx.fillText(line, CANVAS_WIDTH / 2, cursorY);
-      cursorY += titleLineHeight;
+      cursorY += 72;
     }
 
     // Optional subtitle
     if (subtitle) {
-      cursorY += 10;
+      cursorY += 8;
       ctx.fillStyle = theme.subtitleColor;
-      ctx.font = '500 30px "Noto Sans Devanagari", "Inter", sans-serif';
+      ctx.font = '500 28px "Noto Sans Devanagari", "Inter", sans-serif';
       const subLines = wrapLines(ctx, subtitle, textMaxW).slice(0, 3);
       for (const line of subLines) {
         ctx.fillText(line, CANVAS_WIDTH / 2, cursorY);
-        cursorY += 44;
+        cursorY += 42;
       }
     }
 
-    // Reserve bottom area for download button + clickable URL
-    const bottomBlockStartY = 1230;
+    const footerY = CANVAS_HEIGHT - 104;
+    const linkAnnotations = [];
+    const count = links.length;
+
+    // Compute layout height needed for the bottom download section
+    let linksBlockHeight;
+    let useTwoCols = false;
+    if (count === 1) {
+      linksBlockHeight = 350;
+    } else if (count <= 3) {
+      linksBlockHeight = count * 140 + 40;
+    } else {
+      useTwoCols = true;
+      const rows = Math.ceil(Math.min(count, 10) / 2);
+      linksBlockHeight = rows * 138 + 40;
+    }
+
+    const bottomBlockStartY = Math.max(cursorY + 36, footerY - 40 - linksBlockHeight);
 
     // Optional Poster image centered between title block and download block
     if (config.posterImage) {
       const img = config.posterImage;
-      const boxTop = Math.max(cursorY + 28, 420);
-      const boxBottom = bottomBlockStartY - 44;
-      const availH = Math.max(boxBottom - boxTop, 220);
-      const availW = cardW - 160;
-      const ratio = Math.min(availW / img.width, availH / img.height);
-      const drawW = img.width * ratio;
-      const drawH = img.height * ratio;
-      const drawX = (CANVAS_WIDTH - drawW) / 2;
-      const drawY = boxTop + (availH - drawH) / 2;
+      const boxTop = Math.max(cursorY + 24, 390);
+      const boxBottom = bottomBlockStartY - 36;
+      const availH = boxBottom - boxTop;
+      if (availH >= 140) {
+        const availW = cardW - 160;
+        const ratio = Math.min(availW / img.width, availH / img.height);
+        const drawW = img.width * ratio;
+        const drawH = img.height * ratio;
+        const drawX = (CANVAS_WIDTH - drawW) / 2;
+        const drawY = boxTop + (availH - drawH) / 2;
 
-      ctx.save();
-      drawRoundedRect(ctx, drawX, drawY, drawW, drawH, 22);
-      ctx.clip();
-      ctx.drawImage(img, drawX, drawY, drawW, drawH);
-      ctx.restore();
+        ctx.save();
+        drawRoundedRect(ctx, drawX, drawY, drawW, drawH, 22);
+        ctx.clip();
+        ctx.drawImage(img, drawX, drawY, drawW, drawH);
+        ctx.restore();
 
-      drawRoundedRect(ctx, drawX, drawY, drawW, drawH, 22);
-      ctx.lineWidth = 3;
-      ctx.strokeStyle = theme.border;
-      ctx.stroke();
-    } else {
-      // Decorative divider when no poster is supplied
-      const midY = Math.max(cursorY + 120, 760);
+        drawRoundedRect(ctx, drawX, drawY, drawW, drawH, 22);
+        ctx.lineWidth = 3;
+        ctx.strokeStyle = theme.border;
+        ctx.stroke();
+      }
+    } else if (count <= 3) {
+      const midY = Math.max(cursorY + 90, (cursorY + bottomBlockStartY) / 2 - 35);
       ctx.strokeStyle = theme.border;
       ctx.lineWidth = 3;
       ctx.beginPath();
@@ -269,70 +317,123 @@
       ctx.stroke();
 
       ctx.fillStyle = theme.subtitleColor;
-      ctx.font = '600 32px "Noto Sans Devanagari", "Inter", sans-serif';
-      ctx.fillText("नीचे दिए गए लिंक पर क्लिक करके फ़ाइल डाउनलोड करें", CANVAS_WIDTH / 2, midY + 75);
+      ctx.font = '600 30px "Noto Sans Devanagari", "Inter", sans-serif';
+      ctx.fillText("नीचे दिए गए लिंक पर क्लिक करके फ़ाइल डाउनलोड करें", CANVAS_WIDTH / 2, midY + 64);
     }
 
-    // Download CTA Button
-    const btnW = 760;
-    const btnH = 124;
-    const btnX = (CANVAS_WIDTH - btnW) / 2;
-    const btnY = bottomBlockStartY;
-    const btnGrad = ctx.createLinearGradient(btnX, btnY, btnX + btnW, btnY + btnH);
-    btnGrad.addColorStop(0, theme.buttonStart);
-    btnGrad.addColorStop(1, theme.buttonEnd);
-    drawRoundedRect(ctx, btnX, btnY, btnW, btnH, 24);
-    ctx.fillStyle = btnGrad;
-    ctx.fill();
+    if (count === 1) {
+      const item = links[0];
+      const btnW = 760;
+      const btnH = 122;
+      const btnX = (CANVAS_WIDTH - btnW) / 2;
+      const btnY = bottomBlockStartY;
 
-    ctx.fillStyle = theme.buttonText;
-    ctx.font = '800 38px "Noto Sans Devanagari", "Inter", sans-serif';
-    ctx.fillText(buttonLabel, CANVAS_WIDTH / 2, btnY + btnH / 2 + 2);
+      const btnGrad = ctx.createLinearGradient(btnX, btnY, btnX + btnW, btnY + btnH);
+      btnGrad.addColorStop(0, theme.buttonStart);
+      btnGrad.addColorStop(1, theme.buttonEnd);
+      drawRoundedRect(ctx, btnX, btnY, btnW, btnH, 24);
+      ctx.fillStyle = btnGrad;
+      ctx.fill();
 
-    // Clickable URL box below button
-    const urlLabelY = btnY + btnH + 64;
-    ctx.fillStyle = theme.footerColor;
-    ctx.font = '600 24px "Inter", "Noto Sans Devanagari", sans-serif';
-    ctx.fillText("Direct Download Link (Tap to Open):", CANVAS_WIDTH / 2, urlLabelY);
+      ctx.fillStyle = theme.buttonText;
+      ctx.font = '800 36px "Noto Sans Devanagari", "Inter", sans-serif';
+      ctx.fillText(ellipsizeText(ctx, item.label, btnW - 64), CANVAS_WIDTH / 2, btnY + btnH / 2 + 2);
+      linkAnnotations.push({ rect: toPdfRect(btnX, btnY, btnW, btnH), uri: item.url });
 
-    ctx.fillStyle = theme.linkColor;
-    ctx.font = '600 24px "Inter", monospace';
-    const urlLines = wrapLines(ctx, displayUrl, textMaxW).slice(0, 3);
-    const linkStartY = urlLabelY + 44;
-    let linkY = linkStartY;
-    for (const line of urlLines) {
-      ctx.fillText(line, CANVAS_WIDTH / 2, linkY);
-      linkY += 34;
+      const urlLabelY = btnY + btnH + 58;
+      ctx.fillStyle = theme.footerColor;
+      ctx.font = '600 24px "Inter", "Noto Sans Devanagari", sans-serif';
+      ctx.fillText("Direct Download Link (Tap to Open):", CANVAS_WIDTH / 2, urlLabelY);
+
+      ctx.fillStyle = theme.linkColor;
+      ctx.font = '600 24px "Inter", monospace';
+      const urlLines = wrapLines(ctx, item.url, textMaxW).slice(0, 3);
+      const linkStartY = urlLabelY + 42;
+      let linkY = linkStartY;
+      for (const line of urlLines) {
+        ctx.fillText(line, CANVAS_WIDTH / 2, linkY);
+        linkY += 34;
+      }
+      const linkBoxTop = linkStartY - 22;
+      const linkBoxH = Math.max(linkY - linkBoxTop, 42);
+      linkAnnotations.push({
+        rect: toPdfRect(pad + 60, linkBoxTop, CANVAS_WIDTH - (pad + 60) * 2, linkBoxH),
+        uri: item.url,
+      });
+    } else if (!useTwoCols) {
+      // 2-3 links: stacked full-width buttons with visible clickable URL below each
+      const btnW = 820;
+      const btnH = 82;
+      const btnX = (CANVAS_WIDTH - btnW) / 2;
+      let y = bottomBlockStartY;
+
+      for (const item of links) {
+        const btnGrad = ctx.createLinearGradient(btnX, y, btnX + btnW, y + btnH);
+        btnGrad.addColorStop(0, theme.buttonStart);
+        btnGrad.addColorStop(1, theme.buttonEnd);
+        drawRoundedRect(ctx, btnX, y, btnW, btnH, 20);
+        ctx.fillStyle = btnGrad;
+        ctx.fill();
+
+        ctx.fillStyle = theme.buttonText;
+        ctx.font = '700 30px "Noto Sans Devanagari", "Inter", sans-serif';
+        ctx.fillText(ellipsizeText(ctx, item.label, btnW - 56), CANVAS_WIDTH / 2, y + btnH / 2 + 1);
+
+        ctx.fillStyle = theme.linkColor;
+        ctx.font = '600 21px "Inter", monospace';
+        const shortUrl = ellipsizeText(ctx, item.url, textMaxW);
+        ctx.fillText(shortUrl, CANVAS_WIDTH / 2, y + btnH + 28);
+
+        linkAnnotations.push({ rect: toPdfRect(btnX, y, btnW, btnH + 44), uri: item.url });
+        y += 140;
+      }
+    } else {
+      // 4+ links: clean 2-column grid (up to 10 links fit comfortably on Page 1)
+      const visibleLinks = links.slice(0, 10);
+      const colGap = 28;
+      const innerW = cardW - 112;
+      const colW = (innerW - colGap) / 2;
+      const startX = pad + 56;
+      const btnH = 78;
+      const rowStep = 134;
+
+      visibleLinks.forEach((item, idx) => {
+        const col = idx % 2;
+        const row = Math.floor(idx / 2);
+        const x = startX + col * (colW + colGap);
+        const y = bottomBlockStartY + row * rowStep;
+
+        const btnGrad = ctx.createLinearGradient(x, y, x + colW, y + btnH);
+        btnGrad.addColorStop(0, theme.buttonStart);
+        btnGrad.addColorStop(1, theme.buttonEnd);
+        drawRoundedRect(ctx, x, y, colW, btnH, 18);
+        ctx.fillStyle = btnGrad;
+        ctx.fill();
+
+        ctx.fillStyle = theme.buttonText;
+        ctx.font = '700 25px "Noto Sans Devanagari", "Inter", sans-serif';
+        ctx.fillText(ellipsizeText(ctx, item.label, colW - 36), x + colW / 2, y + btnH / 2 + 1);
+
+        ctx.fillStyle = theme.linkColor;
+        ctx.font = '600 18px "Inter", monospace';
+        ctx.fillText(ellipsizeText(ctx, item.url, colW - 12), x + colW / 2, y + btnH + 24);
+
+        linkAnnotations.push({ rect: toPdfRect(x, y, colW, btnH + 38), uri: item.url });
+      });
     }
 
     // Footer tip
     ctx.fillStyle = theme.footerColor;
     ctx.font = '500 22px "Noto Sans Devanagari", "Inter", sans-serif';
-    ctx.fillText("Google Drive सुरक्षित डाउनलोड • DriveLink PDF", CANVAS_WIDTH / 2, CANVAS_HEIGHT - 110);
+    ctx.fillText("Google Drive सुरक्षित डाउनलोड • DriveLink PDF", CANVAS_WIDTH / 2, footerY);
 
     ctx.restore();
 
-    // Map canvas coordinates to PDF point coordinates (origin at bottom-left in PDF).
-    const toPdfX = (cx) => (cx / CANVAS_WIDTH) * PDF_WIDTH;
-    const toPdfYFromTop = (cy) => PDF_HEIGHT - (cy / CANVAS_HEIGHT) * PDF_HEIGHT;
-
-    const buttonRect = [
-      toPdfX(btnX),
-      toPdfYFromTop(btnY + btnH),
-      toPdfX(btnX + btnW),
-      toPdfYFromTop(btnY),
-    ];
-
-    const linkBoxTop = linkStartY - 22;
-    const linkBoxBottom = Math.max(linkY - 6, linkStartY + 20);
-    const linkRect = [
-      toPdfX(pad + 60),
-      toPdfYFromTop(linkBoxBottom),
-      toPdfX(CANVAS_WIDTH - pad - 60),
-      toPdfYFromTop(linkBoxTop),
-    ];
-
-    return { buttonRect, linkRect };
+    return {
+      linkAnnotations,
+      buttonRect: linkAnnotations[0] ? linkAnnotations[0].rect : [0, 0, 0, 0],
+      linkRect: linkAnnotations[1] ? linkAnnotations[1].rect : [0, 0, 0, 0],
+    };
   }
 
   function getPdfLib() {
@@ -363,7 +464,7 @@
   }
 
   /**
-   * Build final PDF bytes using an offscreen PNG image (or provided pngBytes)
+   * Build final PDF bytes using an offscreen PNG image
    * and attach clickable URI link annotations on Page 1.
    */
   async function buildPdfBytes(options) {
@@ -382,10 +483,19 @@
       height: PDF_HEIGHT,
     });
 
-    addUriLinkAnnotation(pdfDoc, page, options.buttonRect, options.finalUrl);
-    addUriLinkAnnotation(pdfDoc, page, options.linkRect, options.finalUrl);
+    if (Array.isArray(options.linkAnnotations) && options.linkAnnotations.length > 0) {
+      for (const annot of options.linkAnnotations) {
+        addUriLinkAnnotation(pdfDoc, page, annot.rect, annot.uri);
+      }
+    } else if (options.finalUrl) {
+      if (options.buttonRect) {
+        addUriLinkAnnotation(pdfDoc, page, options.buttonRect, options.finalUrl);
+      }
+      if (options.linkRect) {
+        addUriLinkAnnotation(pdfDoc, page, options.linkRect, options.finalUrl);
+      }
+    }
 
-    // Optionally prepend Page 1 to an existing uploaded PDF.
     if (options.existingPdfBytes) {
       const existingDoc = await PDFDocument.load(options.existingPdfBytes);
       const copiedPages = await pdfDoc.copyPages(existingDoc, existingDoc.getPageIndices());
