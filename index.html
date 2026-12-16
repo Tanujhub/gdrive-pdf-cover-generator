@@ -93,15 +93,26 @@
               <input id="posterInput" type="file" accept="image/png,image/jpeg,image/webp" hidden />
               <div id="posterEmpty" class="dropzone-empty">
                 <strong>पोस्टर अपलोड करें</strong> (PNG, JPG, WebP — वैकल्पिक)
-                <span>टैप करें या इमेज यहाँ ड्रॉप करें</span>
+                <span>टैप करें या इमेज यहाँ ड्रॉप करें (टाइटल अपने-आप पढ़ लेगा)</span>
               </div>
               <div id="posterPreviewWrap" class="dropzone-filled" hidden>
                 <img id="posterThumb" alt="Poster preview" />
                 <div class="dropzone-meta">
                   <span id="posterName">poster.png</span>
-                  <button id="removePosterBtn" type="button" class="btn btn-danger-sm">हटाएं</button>
+                  <div class="poster-actions">
+                    <button id="scanPosterBtn" type="button" class="btn btn-ghost-sm">टाइटल फिर से पढ़ें (OCR)</button>
+                    <button id="removePosterBtn" type="button" class="btn btn-danger-sm">हटाएं</button>
+                  </div>
                 </div>
               </div>
+            </div>
+            <label class="checkbox-row">
+              <input id="autoOcrToggle" type="checkbox" checked />
+              <span>पोस्टर अपलोड करते ही उससे ऑटोमैटिक टाइटल निकालें (Hindi + English OCR)</span>
+            </label>
+            <div id="ocrSuggestionBox" class="ocr-suggestion" hidden>
+              <span id="ocrSuggestionText"></span>
+              <button id="applyOcrBtn" type="button" class="btn btn-ghost-sm">टाइटल में लगाएं</button>
             </div>
           </div>
 
@@ -137,7 +148,9 @@
     </main>
   </div>
 
+  <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js" defer></script>
   <script src="./vendor/pdf-lib.min.js"></script>
+  <script src="./ocr-helper.js"></script>
   <script src="./pdf-builder.js"></script>
   <script src="./app.js"></script>
 </body>
