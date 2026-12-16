@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>DriveLink PDF — Cover &amp; Multi-Link Generator</title>
+  <title>DriveLink PDF Studio — Cover &amp; Multi-Link Generator</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link
@@ -16,10 +16,17 @@
   <div class="app-shell">
     <header class="topbar">
       <div class="brand">
-        <div class="brand-badge" aria-hidden="true">PDF</div>
+        <div class="brand-badge" aria-hidden="true">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/>
+            <polyline points="14 2 14 8 20 8"/>
+            <path d="M12 18v-6"/>
+            <path d="m9 15 3 3 3-3"/>
+          </svg>
+        </div>
         <div>
-          <h1>DriveLink PDF Generator</h1>
-          <p>Google Drive लिंक, टाइटल और पोस्टर से क्लिकेबल डाउनलोड PDF बनाएं</p>
+          <h1>DriveLink PDF Studio</h1>
+          <p>टाइटल, पोस्टर और क्लिकेबल Google Drive लिंक के साथ प्रोफेशनल PDF बनाएं</p>
         </div>
       </div>
       <div class="topbar-actions">
@@ -31,25 +38,85 @@
     <main class="workspace">
       <section class="panel form-panel" aria-label="PDF Configuration">
         <form id="pdfForm" novalidate>
-          <div class="field">
-            <label for="titleInput">
-              टाइटल (Title) <span class="req">*</span>
-            </label>
-            <input
-              id="titleInput"
-              type="text"
-              maxlength="140"
-              placeholder="उदा. 350+ तंत्र-मंत्र दुर्लभ eBook कलेक्शन"
-              required
-            />
-            <span class="hint">PDF के पहले पेज पर सबसे ऊपर बड़ा टाइटल दिखेगा (Hindi / English)।</span>
+          <!-- Section 1: Title & Subtitle -->
+          <div class="section-block">
+            <div class="section-head">
+              <span class="step-num">1</span>
+              <h2>टाइटल और विवरण</h2>
+            </div>
+
+            <div class="field">
+              <label for="titleInput">
+                मुख्य टाइटल (Title) <span class="req">*</span>
+              </label>
+              <input
+                id="titleInput"
+                type="text"
+                maxlength="140"
+                placeholder="उदा. 350+ तंत्र-मंत्र दुर्लभ eBook कलेक्शन"
+                required
+              />
+            </div>
+
+            <div class="field mb-0">
+              <label for="subtitleInput">सब-टाइटल / छोटा नोट (Optional)</label>
+              <input
+                id="subtitleInput"
+                type="text"
+                maxlength="180"
+                placeholder="उदा. नीचे दिए गए लिंक पर क्लिक करके तुरंत डाउनलोड करें"
+              />
+            </div>
           </div>
 
-          <div class="field">
-            <div class="field-header">
-              <label>
-                Google Drive डाउनलोड लिंक (Links) <span class="req">*</span>
-              </label>
+          <!-- Section 2: Optional Poster -->
+          <div class="section-block">
+            <div class="section-head">
+              <span class="step-num">2</span>
+              <h2>पोस्टर / कवर इमेज <span class="opt-tag">Optional</span></h2>
+            </div>
+
+            <div id="posterDropzone" class="dropzone">
+              <input
+                id="posterInput"
+                class="dropzone-input"
+                type="file"
+                accept="image/*"
+                aria-label="पोस्टर इमेज चुनें"
+              />
+              <div id="posterEmpty" class="dropzone-empty">
+                <div class="upload-icon" aria-hidden="true">
+                  <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <rect x="3" y="3" width="18" height="18" rx="3"/>
+                    <circle cx="8.5" cy="8.5" r="1.5"/>
+                    <path d="m21 15-5-5L5 21"/>
+                  </svg>
+                </div>
+                <strong>पोस्टर अपलोड करने के लिए यहाँ टैप करें</strong>
+                <span>JPG, PNG, WebP या कोई भी गैलरी इमेज (ड्रैग-ड्रॉप भी सपोर्टेड)</span>
+              </div>
+
+              <div id="posterPreviewWrap" class="dropzone-filled" hidden>
+                <img id="posterThumb" alt="Poster preview" />
+                <div class="dropzone-meta">
+                  <strong id="posterName">poster.png</strong>
+                  <span id="posterDims" class="hint">इमेज लोड हो गई</span>
+                  <div class="poster-actions">
+                    <label for="posterInput" class="btn btn-ghost-sm change-label">बदलें</label>
+                    <button id="removePosterBtn" type="button" class="btn btn-danger-sm">हटाएं</button>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Section 3: Google Drive Links -->
+          <div class="section-block">
+            <div class="section-head space-between">
+              <div class="section-head-left">
+                <span class="step-num">3</span>
+                <h2>Google Drive डाउनलोड लिंक <span class="req">*</span></h2>
+              </div>
               <span id="linkCountBadge" class="mini-pill">1 लिंक</span>
             </div>
 
@@ -59,59 +126,54 @@
               + एक और लिंक जोड़ें (Optional)
             </button>
 
-            <label class="checkbox-row">
+            <label class="checkbox-row mt-10">
               <input id="directDownloadToggle" type="checkbox" checked />
               <span>File लिंक को ऑटो डायरेक्ट-डाउनलोड (`uc?export=download`) में बदलें (Folder लिंक जैसा है वैसा रहेगा)</span>
             </label>
           </div>
 
-          <div class="field-row">
-            <div class="field">
-              <label for="subtitleInput">सब-टाइटल / नोट (Optional)</label>
-              <input
-                id="subtitleInput"
-                type="text"
-                maxlength="180"
-                placeholder="उदा. नीचे दिए लिंक पर क्लिक करके डाउनलोड करें"
-              />
+          <!-- Section 4: Theme & Optional PDF Merge -->
+          <div class="section-block">
+            <div class="section-head">
+              <span class="step-num">4</span>
+              <h2>पेज थीम और अतिरिक्त विकल्प</h2>
             </div>
 
             <div class="field">
-              <label for="themeSelect">पेज थीम (Theme)</label>
-              <select id="themeSelect">
-                <option value="saffron">Saffron Gold (प्रीमियम)</option>
+              <label>कवर पेज थीम चुनें</label>
+              <div id="themeSwatches" class="theme-grid" role="radiogroup" aria-label="Theme">
+                <button type="button" class="theme-card active" data-theme="saffron">
+                  <span class="swatch swatch-saffron"></span>
+                  <span>Saffron Gold</span>
+                </button>
+                <button type="button" class="theme-card" data-theme="indigo">
+                  <span class="swatch swatch-indigo"></span>
+                  <span>Midnight</span>
+                </button>
+                <button type="button" class="theme-card" data-theme="emerald">
+                  <span class="swatch swatch-emerald"></span>
+                  <span>Emerald</span>
+                </button>
+                <button type="button" class="theme-card" data-theme="classic">
+                  <span class="swatch swatch-classic"></span>
+                  <span>Classic</span>
+                </button>
+              </div>
+              <select id="themeSelect" hidden aria-hidden="true">
+                <option value="saffron" selected>Saffron Gold</option>
                 <option value="indigo">Midnight Indigo</option>
                 <option value="emerald">Emerald Clean</option>
                 <option value="classic">Classic Minimal White</option>
               </select>
             </div>
-          </div>
 
-          <div class="field">
-            <label for="posterInput">पोस्टर इमेज (Optional Poster / Cover Image)</label>
-            <div id="posterDropzone" class="dropzone">
-              <input id="posterInput" type="file" accept="image/png,image/jpeg,image/webp" hidden />
-              <div id="posterEmpty" class="dropzone-empty">
-                <strong>पोस्टर अपलोड करें</strong> (PNG, JPG, WebP — वैकल्पिक)
-                <span>टैप करें या इमेज यहाँ ड्रॉप करें</span>
-              </div>
-              <div id="posterPreviewWrap" class="dropzone-filled" hidden>
-                <img id="posterThumb" alt="Poster preview" />
-                <div class="dropzone-meta">
-                  <span id="posterName">poster.png</span>
-                  <button id="removePosterBtn" type="button" class="btn btn-danger-sm">हटाएं</button>
-                </div>
+            <div class="field mb-0">
+              <label for="mergePdfInput">मौजूदा PDF के पेज 1 पर जोड़ें <span class="opt-tag">Optional</span></label>
+              <div class="file-row">
+                <input id="mergePdfInput" type="file" accept="application/pdf,.pdf" />
+                <button id="clearMergePdfBtn" type="button" class="btn btn-ghost-sm" hidden>हटाएं</button>
               </div>
             </div>
-          </div>
-
-          <div class="field">
-            <label for="mergePdfInput">मौजूदा PDF के आगे जोड़ें (Optional: Prepend to Existing PDF)</label>
-            <div class="file-row">
-              <input id="mergePdfInput" type="file" accept="application/pdf" />
-              <button id="clearMergePdfBtn" type="button" class="btn btn-ghost-sm" hidden>हटाएं</button>
-            </div>
-            <span class="hint">वैकल्पिक: अगर आप कोई मौजूदा PDF अपलोड करते हैं, तो यह लिंक वाला पेज उसके पेज 1 के रूप में जुड़ जाएगा।</span>
           </div>
 
           <div id="statusBox" class="status-box" role="status" aria-live="polite" hidden></div>
@@ -124,14 +186,17 @@
 
       <section class="panel preview-panel" aria-label="Live A4 Cover Preview">
         <div class="preview-header">
-          <h2>लाइव पेज 1 प्रीव्यू (A4)</h2>
-          <span class="pill">Clickable PDF Links</span>
+          <div>
+            <h2>लाइव पेज 1 प्रीव्यू (A4)</h2>
+            <p class="preview-sub">तैयार PDF बिल्कुल ऐसा ही दिखेगा</p>
+          </div>
+          <span class="pill">Clickable Links</span>
         </div>
         <div class="preview-stage">
           <canvas id="previewCanvas" width="620" height="877"></canvas>
         </div>
         <p class="preview-note">
-          तैयार PDF में हर <strong>डाउनलोड बटन</strong> और <strong>लिंक</strong> अलग-अलग क्लिकेबल हाइपरलिंक होंगे।
+          PDF के हर <strong>डाउनलोड बटन</strong> और <strong>लिंक</strong> पर टैप करते ही Google Drive लिंक खुल जाएगा।
         </p>
       </section>
     </main>

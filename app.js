@@ -18,6 +18,7 @@
   const directDownloadToggle = document.getElementById("directDownloadToggle");
   const subtitleInput = document.getElementById("subtitleInput");
   const themeSelect = document.getElementById("themeSelect");
+  const themeCards = Array.from(document.querySelectorAll(".theme-card"));
 
   const posterDropzone = document.getElementById("posterDropzone");
   const posterInput = document.getElementById("posterInput");
@@ -25,6 +26,7 @@
   const posterPreviewWrap = document.getElementById("posterPreviewWrap");
   const posterThumb = document.getElementById("posterThumb");
   const posterName = document.getElementById("posterName");
+  const posterDims = document.getElementById("posterDims");
   const removePosterBtn = document.getElementById("removePosterBtn");
 
   const mergePdfInput = document.getElementById("mergePdfInput");
@@ -37,6 +39,7 @@
 
   let linkRows = [{ label: "Download Now / डाउनलोड करें", url: "" }];
   let posterImage = null;
+  let posterObjectUrl = null;
   let existingPdfBytes = null;
   let previewTimer = null;
 
@@ -49,6 +52,14 @@
   function clearStatus() {
     statusBox.hidden = true;
     statusBox.textContent = "";
+  }
+
+  function setTheme(themeName) {
+    themeSelect.value = themeName;
+    themeCards.forEach((card) => {
+      card.classList.toggle("active", card.dataset.theme === themeName);
+    });
+    refreshPreview();
   }
 
   function updateLinkCountUI() {
@@ -93,7 +104,8 @@
       const labelInput = document.createElement("input");
       labelInput.type = "text";
       labelInput.maxLength = 48;
-      labelInput.placeholder = index === 0 ? "बटन नाम (जैसे Part 1 / Download)" : "बटन नाम (जैसे Part " + (index + 1) + ")";
+      labelInput.placeholder =
+        index === 0 ? "बटन नाम (जैसे Part 1 / Download)" : "बटन नाम (जैसे Part " + (index + 1) + ")";
       labelInput.value = row.label;
       labelInput.addEventListener("input", () => {
         row.label = labelInput.value;
@@ -153,7 +165,9 @@
       }
 
       resolvedLinks.push({
-        label: label || (linkRows.length === 1 ? "Download Now / डाउनलोड करें" : "Download Part " + (i + 1)),
+        label:
+          label ||
+          (linkRows.length === 1 ? "Download Now / डाउनलोड करें" : "Download Part " + (i + 1)),
         url: finalUrl,
       });
     }
@@ -180,41 +194,89 @@
     previewTimer = setTimeout(refreshPreview, 60);
   }
 
+  function revokePosterUrl() {
+    if (posterObjectUrl) {
+      URL.revokeObjectURL(posterObjectUrl);
+      posterObjectUrl = null;
+    }
+  }
+
+  function isLikelyImageFile(file) {
+    if (!file) return false;
+    if (file.type && file.type.startsWith("image/")) return true;
+    // Some Android content providers leave file.type empty
+    if (!file.type) {
+      if (!file.name || /\.(png|jpe?g|webp|gif|bmp|avif|heic|heif)$/i.test(file.name)) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  function applyLoadedImage(img, srcUrl, file) {
+    posterImage = img;
+    posterThumb.src = srcUrl;
+    posterName.textContent = file.name || "poster-image";
+    posterDims.textContent =
+      (img.naturalWidth || img.width) + " × " + (img.naturalHeight || img.height) + " px";
+    posterEmpty.hidden = true;
+    posterPreviewWrap.hidden = false;
+    posterDropzone.classList.add("has-file");
+    clearStatus();
+    refreshPreview();
+  }
+
   function loadPosterFile(file) {
-    if (!file || !file.type.startsWith("image/")) {
-      showStatus("कृपया PNG, JPG या WebP इमेज चुनें।", "error");
+    if (!isLikelyImageFile(file)) {
+      showStatus("कृपया मान्य इमेज फ़ाइल (JPG, PNG, WebP) चुनें।", "error");
       return;
     }
-    const reader = new FileReader();
-    reader.onload = function (evt) {
-      const img = new Image();
-      img.onload = function () {
-        posterImage = img;
-        posterThumb.src = evt.target.result;
-        posterName.textContent = file.name;
-        posterEmpty.hidden = true;
-        posterPreviewWrap.hidden = false;
-        clearStatus();
-        refreshPreview();
-      };
-      img.src = evt.target.result;
+
+    revokePosterUrl();
+    const objectUrl = URL.createObjectURL(file);
+    posterObjectUrl = objectUrl;
+
+    const img = new Image();
+    img.onload = function () {
+      applyLoadedImage(img, objectUrl, file);
     };
-    reader.readAsDataURL(file);
+    img.onerror = function () {
+      // Fallback to DataURL if object URL fails in a restricted WebView
+      revokePosterUrl();
+      const reader = new FileReader();
+      reader.onload = function (evt) {
+        const fallbackImg = new Image();
+        fallbackImg.onload = function () {
+          applyLoadedImage(fallbackImg, evt.target.result, file);
+        };
+        fallbackImg.onerror = function () {
+          showStatus("यह इमेज फ़ाइल लोड नहीं हो सकी। कृपया PNG या JPG चुनें।", "error");
+        };
+        fallbackImg.src = evt.target.result;
+      };
+      reader.onerror = function () {
+        showStatus("इमेज पढ़ने में समस्या आई। कृपया दूसरी इमेज चुनें।", "error");
+      };
+      reader.readAsDataURL(file);
+    };
+    img.src = objectUrl;
   }
 
   function clearPoster() {
+    revokePosterUrl();
     posterImage = null;
     posterInput.value = "";
     posterThumb.removeAttribute("src");
     posterEmpty.hidden = false;
     posterPreviewWrap.hidden = true;
+    posterDropzone.classList.remove("has-file");
     refreshPreview();
   }
 
   function slugifyFilename(title) {
     const cleaned = title
       .toLowerCase()
-      .replace(/[^\p{L}\p{N}]+/gu, "-")
+      .replace(/[^\p{L}\p{M}\p{N}]+/gu, "-")
       .replace(/^-+|-+$/g, "")
       .slice(0, 60);
     return (cleaned || "download-link") + ".pdf";
@@ -233,13 +295,10 @@
   [titleInput, subtitleInput].forEach((el) => {
     el.addEventListener("input", schedulePreview);
   });
-  [directDownloadToggle, themeSelect].forEach((el) => {
-    el.addEventListener("change", refreshPreview);
-  });
+  directDownloadToggle.addEventListener("change", refreshPreview);
 
-  posterDropzone.addEventListener("click", (e) => {
-    if (e.target === removePosterBtn) return;
-    posterInput.click();
+  themeCards.forEach((card) => {
+    card.addEventListener("click", () => setTheme(card.dataset.theme));
   });
 
   posterDropzone.addEventListener("dragover", (e) => {
@@ -266,6 +325,7 @@
   });
 
   removePosterBtn.addEventListener("click", (e) => {
+    e.preventDefault();
     e.stopPropagation();
     clearPoster();
   });
@@ -291,7 +351,6 @@
   demoBtn.addEventListener("click", () => {
     titleInput.value = "350+ तंत्र-मंत्र दुर्लभ eBook कलेक्शन";
     subtitleInput.value = "नीचे दिए बटन पर क्लिक करके दोनों भाग Google Drive से डाउनलोड करें";
-    themeSelect.value = "saffron";
     linkRows = [
       {
         label: "Part 1 — Main eBook Bundle",
@@ -303,8 +362,8 @@
       },
     ];
     renderLinkRows();
+    setTheme("saffron");
     clearStatus();
-    refreshPreview();
   });
 
   resetBtn.addEventListener("click", () => {
@@ -316,7 +375,7 @@
     existingPdfBytes = null;
     clearMergePdfBtn.hidden = true;
     clearStatus();
-    refreshPreview();
+    setTheme("saffron");
   });
 
   form.addEventListener("submit", async (e) => {

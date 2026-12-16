@@ -226,11 +226,22 @@
     ctx.strokeStyle = theme.border;
     ctx.stroke();
 
+    // Top accent ribbon inside card
+    ctx.save();
+    drawRoundedRect(ctx, pad, pad, cardW, 24, 12);
+    ctx.clip();
+    const topBarGrad = ctx.createLinearGradient(pad, pad, pad + cardW, pad);
+    topBarGrad.addColorStop(0, theme.buttonStart);
+    topBarGrad.addColorStop(1, theme.buttonEnd);
+    ctx.fillStyle = topBarGrad;
+    ctx.fillRect(pad, pad, cardW, 24);
+    ctx.restore();
+
     // Top badge
     const badgeW = 340;
     const badgeH = 54;
     const badgeX = (CANVAS_WIDTH - badgeW) / 2;
-    const badgeY = 108;
+    const badgeY = 116;
     drawRoundedRect(ctx, badgeX, badgeY, badgeW, badgeH, 27);
     ctx.fillStyle = theme.badgeBg;
     ctx.fill();
@@ -289,23 +300,36 @@
       const boxBottom = bottomBlockStartY - 36;
       const availH = boxBottom - boxTop;
       if (availH >= 140) {
-        const availW = cardW - 160;
-        const ratio = Math.min(availW / img.width, availH / img.height);
-        const drawW = img.width * ratio;
-        const drawH = img.height * ratio;
-        const drawX = (CANVAS_WIDTH - drawW) / 2;
-        const drawY = boxTop + (availH - drawH) / 2;
+        const imgW = img.naturalWidth || img.width;
+        const imgH = img.naturalHeight || img.height;
+        if (imgW > 0 && imgH > 0) {
+          const availW = cardW - 160;
+          const ratio = Math.min(availW / imgW, availH / imgH);
+          const drawW = imgW * ratio;
+          const drawH = imgH * ratio;
+          const drawX = (CANVAS_WIDTH - drawW) / 2;
+          const drawY = boxTop + (availH - drawH) / 2;
 
-        ctx.save();
-        drawRoundedRect(ctx, drawX, drawY, drawW, drawH, 22);
-        ctx.clip();
-        ctx.drawImage(img, drawX, drawY, drawW, drawH);
-        ctx.restore();
+          ctx.save();
+          ctx.shadowColor = "rgba(15, 23, 42, 0.22)";
+          ctx.shadowBlur = 32;
+          ctx.shadowOffsetY = 14;
+          drawRoundedRect(ctx, drawX, drawY, drawW, drawH, 24);
+          ctx.fillStyle = theme.cardBg;
+          ctx.fill();
+          ctx.restore();
 
-        drawRoundedRect(ctx, drawX, drawY, drawW, drawH, 22);
-        ctx.lineWidth = 3;
-        ctx.strokeStyle = theme.border;
-        ctx.stroke();
+          ctx.save();
+          drawRoundedRect(ctx, drawX, drawY, drawW, drawH, 24);
+          ctx.clip();
+          ctx.drawImage(img, drawX, drawY, drawW, drawH);
+          ctx.restore();
+
+          drawRoundedRect(ctx, drawX, drawY, drawW, drawH, 24);
+          ctx.lineWidth = 3;
+          ctx.strokeStyle = theme.border;
+          ctx.stroke();
+        }
       }
     } else if (count <= 3) {
       const midY = Math.max(cursorY + 90, (cursorY + bottomBlockStartY) / 2 - 35);
