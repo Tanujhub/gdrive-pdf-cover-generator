@@ -1,0 +1,150 @@
+<!DOCTYPE html>
+<html lang="hi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>DriveLink PDF — Cover & Download Link Generator</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link
+    href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Noto+Sans+Devanagari:wght@400;600;700;800&display=swap"
+    rel="stylesheet"
+  />
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <header class="topbar">
+      <div class="brand">
+        <div class="brand-badge" aria-hidden="true">PDF</div>
+        <div>
+          <h1>DriveLink PDF Generator</h1>
+          <p>Google Drive लिंक, टाइटल और पोस्टर से क्लिकेबल डाउनलोड PDF बनाएं</p>
+        </div>
+      </div>
+      <div class="topbar-actions">
+        <button id="demoBtn" type="button" class="btn btn-ghost">Demo भरें</button>
+        <button id="resetBtn" type="button" class="btn btn-ghost">रीसेट</button>
+      </div>
+    </header>
+
+    <main class="workspace">
+      <section class="panel form-panel" aria-label="PDF Configuration">
+        <form id="pdfForm" novalidate>
+          <div class="field">
+            <label for="titleInput">
+              टाइटल (Title) <span class="req">*</span>
+            </label>
+            <input
+              id="titleInput"
+              type="text"
+              maxlength="140"
+              placeholder="उदा. 350+ तंत्र-मंत्र दुर्लभ eBook कलेक्शन"
+              required
+            />
+            <span class="hint">PDF के पहले पेज पर सबसे ऊपर बड़ा टाइटल दिखेगा (Hindi / English)।</span>
+          </div>
+
+          <div class="field">
+            <label for="driveUrlInput">
+              Google Drive लिंक (Download Link) <span class="req">*</span>
+            </label>
+            <input
+              id="driveUrlInput"
+              type="url"
+              placeholder="https://drive.google.com/file/d/... या /drive/folders/..."
+              required
+            />
+            <label class="checkbox-row">
+              <input id="directDownloadToggle" type="checkbox" checked />
+              <span>File लिंक को ऑटो डायरेक्ट-डाउनलोड (`uc?export=download`) में बदलें (Folder लिंक जैसा है वैसा रहेगा)</span>
+            </label>
+          </div>
+
+          <div class="field">
+            <label for="subtitleInput">सब-टाइटल / नोट (Optional)</label>
+            <input
+              id="subtitleInput"
+              type="text"
+              maxlength="180"
+              placeholder="उदा. नीचे दिए गए बटन या लिंक पर क्लिक करके तुरंत डाउनलोड करें"
+            />
+          </div>
+
+          <div class="field-row">
+            <div class="field">
+              <label for="buttonLabelInput">बटन टेक्स्ट (Button Label)</label>
+              <input
+                id="buttonLabelInput"
+                type="text"
+                maxlength="48"
+                value="Download Now / डाउनलोड करें"
+              />
+            </div>
+
+            <div class="field">
+              <label for="themeSelect">पेज थीम (Theme)</label>
+              <select id="themeSelect">
+                <option value="saffron">Saffron Gold (प्रीमियम)</option>
+                <option value="indigo">Midnight Indigo</option>
+                <option value="emerald">Emerald Clean</option>
+                <option value="classic">Classic Minimal White</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="field">
+            <label for="posterInput">पोस्टर इमेज (Optional Poster / Cover Image)</label>
+            <div id="posterDropzone" class="dropzone">
+              <input id="posterInput" type="file" accept="image/png,image/jpeg,image/webp" hidden />
+              <div id="posterEmpty" class="dropzone-empty">
+                <strong>पोस्टर अपलोड करें</strong> (PNG, JPG, WebP — वैकल्पिक)
+                <span>टैप करें या इमेज यहाँ ड्रॉप करें</span>
+              </div>
+              <div id="posterPreviewWrap" class="dropzone-filled" hidden>
+                <img id="posterThumb" alt="Poster preview" />
+                <div class="dropzone-meta">
+                  <span id="posterName">poster.png</span>
+                  <button id="removePosterBtn" type="button" class="btn btn-danger-sm">हटाएं</button>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div class="field">
+            <label for="mergePdfInput">मौजूदा PDF के आगे जोड़ें (Optional: Prepend to Existing PDF)</label>
+            <div class="file-row">
+              <input id="mergePdfInput" type="file" accept="application/pdf" />
+              <button id="clearMergePdfBtn" type="button" class="btn btn-ghost-sm" hidden>हटाएं</button>
+            </div>
+            <span class="hint">वैकल्पिक: अगर आप कोई मौजूदा PDF अपलोड करते हैं, तो यह लिंक वाला पेज उसके पेज 1 के रूप में जुड़ जाएगा।</span>
+          </div>
+
+          <div id="statusBox" class="status-box" role="status" aria-live="polite" hidden></div>
+
+          <button id="generateBtn" type="submit" class="btn btn-primary">
+            PDF बनाएं और डाउनलोड करें
+          </button>
+        </form>
+      </section>
+
+      <section class="panel preview-panel" aria-label="Live A4 Cover Preview">
+        <div class="preview-header">
+          <h2>लाइव पेज 1 प्रीव्यू (A4)</h2>
+          <span class="pill">Clickable PDF Link</span>
+        </div>
+        <div class="preview-stage">
+          <canvas id="previewCanvas" width="620" height="877"></canvas>
+        </div>
+        <p class="preview-note">
+          तैयार PDF में <strong>डाउनलोड बटन</strong> और <strong>नीचे लिखा लिंक</strong> दोनों असली क्लिकेबल हाइपरलिंक होंगे।
+        </p>
+      </section>
+    </main>
+  </div>
+
+  <script src="./vendor/pdf-lib.min.js"></script>
+  <script src="./pdf-builder.js"></script>
+  <script src="./app.js"></script>
+</body>
+</html>
