@@ -25,12 +25,7 @@
   const posterPreviewWrap = document.getElementById("posterPreviewWrap");
   const posterThumb = document.getElementById("posterThumb");
   const posterName = document.getElementById("posterName");
-  const scanPosterBtn = document.getElementById("scanPosterBtn");
   const removePosterBtn = document.getElementById("removePosterBtn");
-  const autoOcrToggle = document.getElementById("autoOcrToggle");
-  const ocrSuggestionBox = document.getElementById("ocrSuggestionBox");
-  const ocrSuggestionText = document.getElementById("ocrSuggestionText");
-  const ocrCandidatesList = document.getElementById("ocrCandidatesList");
 
   const mergePdfInput = document.getElementById("mergePdfInput");
   const clearMergePdfBtn = document.getElementById("clearMergePdfBtn");
@@ -42,9 +37,6 @@
 
   let linkRows = [{ label: "Download Now / डाउनलोड करें", url: "" }];
   let posterImage = null;
-  let posterFileName = "";
-  let lastAutoTitle = "";
-  let ocrRunId = 0;
   let existingPdfBytes = null;
   let previewTimer = null;
 
@@ -188,75 +180,6 @@
     previewTimer = setTimeout(refreshPreview, 60);
   }
 
-  function renderCandidateChips(candidates) {
-    ocrCandidatesList.innerHTML = "";
-    if (!candidates || candidates.length === 0) {
-      ocrSuggestionBox.hidden = true;
-      return;
-    }
-    candidates.forEach((candidateText) => {
-      const chip = document.createElement("button");
-      chip.type = "button";
-      chip.className = "ocr-chip";
-      chip.textContent = candidateText;
-      chip.addEventListener("click", () => {
-        titleInput.value = candidateText;
-        lastAutoTitle = candidateText;
-        refreshPreview();
-        showStatus("चयनित टाइटल लागू किया गया: " + candidateText, "success");
-      });
-      ocrCandidatesList.appendChild(chip);
-    });
-    ocrSuggestionBox.hidden = false;
-  }
-
-  async function extractTitleFromPoster(forceOverwrite) {
-    if (!posterImage || !window.PosterOcrHelper) return;
-    const currentRun = ++ocrRunId;
-    ocrSuggestionBox.hidden = true;
-    scanPosterBtn.disabled = true;
-    showStatus("पोस्टर से एडवांस मल्टी-पास OCR चल रहा है (Hindi/English)...", "success");
-
-    let passCount = 0;
-    const res = await window.PosterOcrHelper.runPosterOcr(posterImage, posterFileName, (m) => {
-      if (currentRun !== ocrRunId) return;
-      if (m.status === "recognizing text") {
-        if (m.progress === 0) passCount++;
-        const pct = Math.round((m.progress || 0) * 100);
-        showStatus("पोस्टर हेडलाइन स्कैन हो रही है (पास " + Math.max(1, passCount) + "/3 · " + pct + "%)...", "success");
-      }
-    });
-
-    if (currentRun !== ocrRunId) return;
-    scanPosterBtn.disabled = false;
-
-    if (!res.title) {
-      showStatus("पोस्टर से साफ़ टेक्स्ट नहीं मिल पाया — आप ऊपर टाइटल खुद लिख सकते हैं।", "error");
-      return;
-    }
-
-    const currentTitle = titleInput.value.trim();
-    const canAutoFill = forceOverwrite || !currentTitle || currentTitle === lastAutoTitle;
-
-    if (canAutoFill) {
-      titleInput.value = res.title;
-      lastAutoTitle = res.title;
-      refreshPreview();
-      showStatus(
-        res.source === "ocr"
-          ? "पोस्टर से हेडलाइन टाइटल भर दिया गया: " + res.title
-          : "पोस्टर फ़ाइल नाम से टाइटल भरा गया: " + res.title,
-        "success"
-      );
-      ocrSuggestionText.textContent = "अन्य मिले हुए विकल्प (चाहें तो बदलें):";
-      renderCandidateChips((res.candidates || []).slice(1));
-    } else {
-      ocrSuggestionText.textContent = "पोस्टर से मिले टाइटल विकल्प (लागू करने के लिए टैप करें):";
-      renderCandidateChips(res.candidates || [res.title]);
-      clearStatus();
-    }
-  }
-
   function loadPosterFile(file) {
     if (!file || !file.type.startsWith("image/")) {
       showStatus("कृपया PNG, JPG या WebP इमेज चुनें।", "error");
@@ -267,16 +190,12 @@
       const img = new Image();
       img.onload = function () {
         posterImage = img;
-        posterFileName = file.name;
         posterThumb.src = evt.target.result;
         posterName.textContent = file.name;
         posterEmpty.hidden = true;
         posterPreviewWrap.hidden = false;
         clearStatus();
         refreshPreview();
-        if (autoOcrToggle.checked) {
-          extractTitleFromPoster(false);
-        }
       };
       img.src = evt.target.result;
     };
@@ -284,11 +203,7 @@
   }
 
   function clearPoster() {
-    ocrRunId++;
     posterImage = null;
-    posterFileName = "";
-    ocrCandidatesList.innerHTML = "";
-    ocrSuggestionBox.hidden = true;
     posterInput.value = "";
     posterThumb.removeAttribute("src");
     posterEmpty.hidden = false;
@@ -323,13 +238,8 @@
   });
 
   posterDropzone.addEventListener("click", (e) => {
-    if (e.target === removePosterBtn || e.target === scanPosterBtn) return;
+    if (e.target === removePosterBtn) return;
     posterInput.click();
-  });
-
-  scanPosterBtn.addEventListener("click", (e) => {
-    e.stopPropagation();
-    extractTitleFromPoster(true);
   });
 
   posterDropzone.addEventListener("dragover", (e) => {
