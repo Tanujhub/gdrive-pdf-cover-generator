@@ -12,6 +12,8 @@
   const PDF_HEIGHT = 841.89;
   const CANVAS_WIDTH = 1240;
   const CANVAS_HEIGHT = 1754;
+  const COVER_MAX_LINKS = 10;
+  const EXTRA_PAGE_MAX_LINKS = 20;
 
   const THEMES = {
     saffron: {
@@ -449,7 +451,15 @@
     // Footer tip
     ctx.fillStyle = theme.footerColor;
     ctx.font = '500 22px "Noto Sans Devanagari", "Inter", sans-serif';
-    ctx.fillText("Google Drive सुरक्षित डाउनलोड • DriveLink PDF", CANVAS_WIDTH / 2, footerY);
+    const totalPages =
+      count > COVER_MAX_LINKS
+        ? 1 + Math.ceil((count - COVER_MAX_LINKS) / EXTRA_PAGE_MAX_LINKS)
+        : 1;
+    const footerText =
+      totalPages > 1
+        ? "Google Drive सुरक्षित डाउनलोड • DriveLink PDF • पेज 1 / " + totalPages
+        : "Google Drive सुरक्षित डाउनलोड • DriveLink PDF";
+    ctx.fillText(footerText, CANVAS_WIDTH / 2, footerY);
 
     ctx.restore();
 
@@ -458,6 +468,127 @@
       buttonRect: linkAnnotations[0] ? linkAnnotations[0].rect : [0, 0, 0, 0],
       linkRect: linkAnnotations[1] ? linkAnnotations[1].rect : [0, 0, 0, 0],
     };
+  }
+
+  /**
+   * Render a continuation A4 page for links beyond the first 10 on Page 1.
+   * Fits up to EXTRA_PAGE_MAX_LINKS (20) readable 2-column buttons per page.
+   */
+  function renderExtraLinksCanvas(canvas, config, pageLinks, meta) {
+    const ctx = canvas.getContext("2d");
+    const scaleX = canvas.width / CANVAS_WIDTH;
+    const scaleY = canvas.height / CANVAS_HEIGHT;
+
+    ctx.save();
+    ctx.scale(scaleX, scaleY);
+
+    const theme = THEMES[config.theme] || THEMES.saffron;
+    const title = (config.title || "").trim() || "आपका ई-बुक / फ़ाइल टाइटल";
+    const startNum = meta.startIndex + 1;
+    const endNum = meta.startIndex + pageLinks.length;
+    const pageNumber = meta.pageNumber;
+    const totalPages = meta.totalPages;
+    const totalLinks = meta.totalLinks;
+
+    // Background gradient
+    const bgGrad = ctx.createLinearGradient(0, 0, 0, CANVAS_HEIGHT);
+    bgGrad.addColorStop(0, theme.bgTop);
+    bgGrad.addColorStop(1, theme.bgBottom);
+    ctx.fillStyle = bgGrad;
+    ctx.fillRect(0, 0, CANVAS_WIDTH, CANVAS_HEIGHT);
+
+    // Outer frame card
+    const pad = 64;
+    const cardW = CANVAS_WIDTH - pad * 2;
+    const cardH = CANVAS_HEIGHT - pad * 2;
+    drawRoundedRect(ctx, pad, pad, cardW, cardH, 32);
+    ctx.fillStyle = theme.cardBg;
+    ctx.fill();
+    ctx.lineWidth = 4;
+    ctx.strokeStyle = theme.border;
+    ctx.stroke();
+
+    // Top accent ribbon inside card
+    ctx.save();
+    drawRoundedRect(ctx, pad, pad, cardW, 24, 12);
+    ctx.clip();
+    const topBarGrad = ctx.createLinearGradient(pad, pad, pad + cardW, pad);
+    topBarGrad.addColorStop(0, theme.buttonStart);
+    topBarGrad.addColorStop(1, theme.buttonEnd);
+    ctx.fillStyle = topBarGrad;
+    ctx.fillRect(pad, pad, cardW, 24);
+    ctx.restore();
+
+    // Header badge showing link range
+    const badgeW = 420;
+    const badgeH = 48;
+    const badgeX = (CANVAS_WIDTH - badgeW) / 2;
+    const badgeY = 112;
+    drawRoundedRect(ctx, badgeX, badgeY, badgeW, badgeH, 24);
+    ctx.fillStyle = theme.badgeBg;
+    ctx.fill();
+    ctx.fillStyle = theme.badgeText;
+    ctx.font = '700 22px "Noto Sans Devanagari", "Inter", sans-serif';
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText(
+      "LINKS " + startNum + "–" + endNum + " OF " + totalLinks,
+      CANVAS_WIDTH / 2,
+      badgeY + badgeH / 2 + 1
+    );
+
+    // Compact title
+    ctx.fillStyle = theme.titleColor;
+    ctx.font = '800 34px "Noto Sans Devanagari", "Inter", sans-serif';
+    ctx.fillText(ellipsizeText(ctx, title, cardW - 120), CANVAS_WIDTH / 2, 198);
+
+    // 2-column grid (up to 20 links per continuation page)
+    const linkAnnotations = [];
+    const colGap = 28;
+    const innerW = cardW - 112;
+    const colW = (innerW - colGap) / 2;
+    const startX = pad + 56;
+    const startY = 250;
+    const btnH = 78;
+    const rowStep = 134;
+
+    pageLinks.forEach((item, idx) => {
+      const col = idx % 2;
+      const row = Math.floor(idx / 2);
+      const x = startX + col * (colW + colGap);
+      const y = startY + row * rowStep;
+
+      const btnGrad = ctx.createLinearGradient(x, y, x + colW, y + btnH);
+      btnGrad.addColorStop(0, theme.buttonStart);
+      btnGrad.addColorStop(1, theme.buttonEnd);
+      drawRoundedRect(ctx, x, y, colW, btnH, 18);
+      ctx.fillStyle = btnGrad;
+      ctx.fill();
+
+      ctx.fillStyle = theme.buttonText;
+      ctx.font = '700 25px "Noto Sans Devanagari", "Inter", sans-serif';
+      ctx.fillText(ellipsizeText(ctx, item.label, colW - 36), x + colW / 2, y + btnH / 2 + 1);
+
+      ctx.fillStyle = theme.linkColor;
+      ctx.font = '600 18px "Inter", monospace';
+      ctx.fillText(ellipsizeText(ctx, item.url, colW - 12), x + colW / 2, y + btnH + 24);
+
+      linkAnnotations.push({ rect: toPdfRect(x, y, colW, btnH + 38), uri: item.url });
+    });
+
+    // Footer tip
+    const footerY = CANVAS_HEIGHT - 104;
+    ctx.fillStyle = theme.footerColor;
+    ctx.font = '500 22px "Noto Sans Devanagari", "Inter", sans-serif';
+    ctx.fillText(
+      "Google Drive सुरक्षित डाउनलोड • DriveLink PDF • पेज " + pageNumber + " / " + totalPages,
+      CANVAS_WIDTH / 2,
+      footerY
+    );
+
+    ctx.restore();
+
+    return { linkAnnotations };
   }
 
   function getPdfLib() {
@@ -498,25 +629,40 @@
     pdfDoc.setTitle(options.title || "Digital Download");
     pdfDoc.setCreator("DriveLink PDF Generator");
 
-    const page = pdfDoc.addPage([PDF_WIDTH, PDF_HEIGHT]);
-    const pngImage = await pdfDoc.embedPng(options.pngBytes);
-    page.drawImage(pngImage, {
-      x: 0,
-      y: 0,
-      width: PDF_WIDTH,
-      height: PDF_HEIGHT,
-    });
+    const pagesToBuild =
+      Array.isArray(options.pages) && options.pages.length > 0
+        ? options.pages
+        : [
+            {
+              pngBytes: options.pngBytes,
+              linkAnnotations: options.linkAnnotations,
+              finalUrl: options.finalUrl,
+              buttonRect: options.buttonRect,
+              linkRect: options.linkRect,
+            },
+          ];
 
-    if (Array.isArray(options.linkAnnotations) && options.linkAnnotations.length > 0) {
-      for (const annot of options.linkAnnotations) {
-        addUriLinkAnnotation(pdfDoc, page, annot.rect, annot.uri);
-      }
-    } else if (options.finalUrl) {
-      if (options.buttonRect) {
-        addUriLinkAnnotation(pdfDoc, page, options.buttonRect, options.finalUrl);
-      }
-      if (options.linkRect) {
-        addUriLinkAnnotation(pdfDoc, page, options.linkRect, options.finalUrl);
+    for (const pageSpec of pagesToBuild) {
+      const page = pdfDoc.addPage([PDF_WIDTH, PDF_HEIGHT]);
+      const pngImage = await pdfDoc.embedPng(pageSpec.pngBytes);
+      page.drawImage(pngImage, {
+        x: 0,
+        y: 0,
+        width: PDF_WIDTH,
+        height: PDF_HEIGHT,
+      });
+
+      if (Array.isArray(pageSpec.linkAnnotations) && pageSpec.linkAnnotations.length > 0) {
+        for (const annot of pageSpec.linkAnnotations) {
+          addUriLinkAnnotation(pdfDoc, page, annot.rect, annot.uri);
+        }
+      } else if (pageSpec.finalUrl) {
+        if (pageSpec.buttonRect) {
+          addUriLinkAnnotation(pdfDoc, page, pageSpec.buttonRect, pageSpec.finalUrl);
+        }
+        if (pageSpec.linkRect) {
+          addUriLinkAnnotation(pdfDoc, page, pageSpec.linkRect, pageSpec.finalUrl);
+        }
       }
     }
 
@@ -536,8 +682,11 @@
     PDF_HEIGHT,
     CANVAS_WIDTH,
     CANVAS_HEIGHT,
+    COVER_MAX_LINKS,
+    EXTRA_PAGE_MAX_LINKS,
     normalizeDriveUrl,
     renderCoverCanvas,
+    renderExtraLinksCanvas,
     addUriLinkAnnotation,
     buildPdfBytes,
   };

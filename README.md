@@ -3,7 +3,7 @@
 A 100% client-side web app (hosted on GitHub Pages) that creates an A4 PDF cover page with:
 - **Title** at the top (full Hindi / Devanagari & English support)
 - **Optional Poster / Cover Image** in the center
-- **Single or Multiple Clickable Google Drive Download Buttons & Links** on Page 1 (embedded via PDF `/Subtype /Link` URI annotations, with an optional `+ Add Link` button for up to 10 links)
+- **Single or Multiple Clickable Google Drive Download Buttons & Links** on Page 1 (embedded via PDF `/Subtype /Link` URI annotations, with an optional `+ Add Link` button for up to 100 links; links beyond 10 automatically continue onto extra A4 pages)
 - **Optional PDF Prepend** to attach the generated cover page in front of an existing PDF
 
 ## Local Verification

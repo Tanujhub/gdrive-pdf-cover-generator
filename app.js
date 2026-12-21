@@ -1,12 +1,15 @@
 (function () {
   "use strict";
 
-  const MAX_LINKS = 10;
+  const MAX_LINKS = 100;
   const {
     CANVAS_WIDTH,
     CANVAS_HEIGHT,
+    COVER_MAX_LINKS,
+    EXTRA_PAGE_MAX_LINKS,
     normalizeDriveUrl,
     renderCoverCanvas,
+    renderExtraLinksCanvas,
     buildPdfBytes,
   } = window.DrivePdfBuilder;
 
@@ -415,10 +418,38 @@
       );
       const pngBytes = await pngBlob.arrayBuffer();
 
+      const pdfPages = [{ pngBytes, linkAnnotations }];
+      const totalLinks = config.links.length;
+      if (totalLinks > COVER_MAX_LINKS) {
+        const extraTotalPages = Math.ceil(
+          (totalLinks - COVER_MAX_LINKS) / EXTRA_PAGE_MAX_LINKS
+        );
+        const totalPages = 1 + extraTotalPages;
+        for (let offset = COVER_MAX_LINKS, pageIdx = 2; offset < totalLinks; offset += EXTRA_PAGE_MAX_LINKS, pageIdx++) {
+          const chunk = config.links.slice(offset, offset + EXTRA_PAGE_MAX_LINKS);
+          const extraCanvas = document.createElement("canvas");
+          extraCanvas.width = CANVAS_WIDTH;
+          extraCanvas.height = CANVAS_HEIGHT;
+          const extraResult = renderExtraLinksCanvas(extraCanvas, config, chunk, {
+            startIndex: offset,
+            pageNumber: pageIdx,
+            totalPages,
+            totalLinks,
+          });
+          const extraBlob = await new Promise((resolve) =>
+            extraCanvas.toBlob(resolve, "image/png")
+          );
+          const extraPngBytes = await extraBlob.arrayBuffer();
+          pdfPages.push({
+            pngBytes: extraPngBytes,
+            linkAnnotations: extraResult.linkAnnotations,
+          });
+        }
+      }
+
       const pdfBytes = await buildPdfBytes({
         title: config.title,
-        pngBytes,
-        linkAnnotations,
+        pages: pdfPages,
         existingPdfBytes,
       });
 
@@ -433,9 +464,15 @@
       setTimeout(() => URL.revokeObjectURL(blobUrl), 5000);
 
       showStatus(
-        "PDF तैयार होकर डाउनलोड हो गया! पहले पेज पर " +
-          config.links.length +
-          " क्लिकेबल लिंक जुड़ गए हैं।",
+        pdfPages.length > 1
+          ? "PDF तैयार होकर डाउनलोड हो गया! कुल " +
+              pdfPages.length +
+              " पेज पर " +
+              config.links.length +
+              " क्लिकेबल लिंक जुड़ गए हैं।"
+          : "PDF तैयार होकर डाउनलोड हो गया! पहले पेज पर " +
+              config.links.length +
+              " क्लिकेबल लिंक जुड़ गए हैं।",
         "success"
       );
     } catch (err) {
