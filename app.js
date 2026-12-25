@@ -20,6 +20,9 @@
   const linkCountBadge = document.getElementById("linkCountBadge");
   const directDownloadToggle = document.getElementById("directDownloadToggle");
   const subtitleInput = document.getElementById("subtitleInput");
+  const brandInput = document.getElementById("brandInput");
+  const storeUrlInput = document.getElementById("storeUrlInput");
+  const telegramUrlInput = document.getElementById("telegramUrlInput");
   const themeSelect = document.getElementById("themeSelect");
   const themeCards = Array.from(document.querySelectorAll(".theme-card"));
 
@@ -179,9 +182,36 @@
       throw new Error("कृपया कम से कम एक मान्य Google Drive लिंक दर्ज करें।");
     }
 
+    const brandName = brandInput ? brandInput.value.trim() : "";
+    let storeUrl = storeUrlInput ? storeUrlInput.value.trim() : "";
+    let telegramUrl = telegramUrlInput ? telegramUrlInput.value.trim() : "";
+
+    if (storeUrl) {
+      try {
+        storeUrl = normalizeDriveUrl(storeUrl, false);
+      } catch (err) {
+        if (strict) {
+          throw new Error("स्टोर / वेबसाइट लिंक: " + err.message);
+        }
+      }
+    }
+
+    if (telegramUrl) {
+      try {
+        telegramUrl = normalizeDriveUrl(telegramUrl, false);
+      } catch (err) {
+        if (strict) {
+          throw new Error("Telegram लिंक: " + err.message);
+        }
+      }
+    }
+
     return {
       title: titleInput.value.trim(),
       subtitle: subtitleInput.value.trim(),
+      brandName,
+      storeUrl,
+      telegramUrl,
       theme: themeSelect.value,
       links: resolvedLinks,
       posterImage,
@@ -295,8 +325,8 @@
     refreshPreview();
   });
 
-  [titleInput, subtitleInput].forEach((el) => {
-    el.addEventListener("input", schedulePreview);
+  [titleInput, subtitleInput, brandInput, storeUrlInput, telegramUrlInput].forEach((el) => {
+    if (el) el.addEventListener("input", schedulePreview);
   });
   directDownloadToggle.addEventListener("change", refreshPreview);
 

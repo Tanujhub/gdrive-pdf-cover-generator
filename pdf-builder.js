@@ -174,6 +174,52 @@
     return [toPdfX(x), toPdfY(y + h), toPdfX(x + w), toPdfY(y)];
   }
 
+  function buildFooterText(config, pageNumber, totalPages) {
+    const brandName = (config.brandName || "").trim();
+    const base = brandName
+      ? "© " + brandName + " • सुरक्षित डाउनलोड"
+      : "Google Drive सुरक्षित डाउनलोड • DriveLink PDF";
+    return totalPages > 1 ? base + " • पेज " + pageNumber + " / " + totalPages : base;
+  }
+
+  function drawOptionalBottomLinks(ctx, theme, config, footerY, linkAnnotations) {
+    const items = [];
+    const storeUrl = (config.storeUrl || "").trim();
+    const telegramUrl = (config.telegramUrl || "").trim();
+    if (storeUrl) {
+      items.push({ label: "Visit Store / वेबसाइट देखें", url: storeUrl });
+    }
+    if (telegramUrl) {
+      items.push({ label: "Join Telegram / टेलीग्राम जुड़ें", url: telegramUrl });
+    }
+    if (items.length === 0) return;
+
+    const btnH = 42;
+    const gap = 22;
+    const btnW = items.length === 1 ? 460 : 420;
+    const totalW = items.length * btnW + (items.length - 1) * gap;
+    let x = (CANVAS_WIDTH - totalW) / 2;
+    const y = footerY - 68;
+
+    for (const item of items) {
+      drawRoundedRect(ctx, x, y, btnW, btnH, 21);
+      ctx.fillStyle = theme.badgeBg;
+      ctx.fill();
+      ctx.lineWidth = 2;
+      ctx.strokeStyle = theme.border;
+      ctx.stroke();
+
+      ctx.fillStyle = theme.badgeText;
+      ctx.font = '700 20px "Noto Sans Devanagari", "Inter", sans-serif';
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText(ellipsizeText(ctx, item.label, btnW - 32), x + btnW / 2, y + btnH / 2 + 1);
+
+      linkAnnotations.push({ rect: toPdfRect(x, y, btnW, btnH), uri: item.url });
+      x += btnW + gap;
+    }
+  }
+
   function resolveLinks(config) {
     if (Array.isArray(config.links) && config.links.length > 0) {
       return config.links.map((item, idx) => ({
@@ -293,7 +339,10 @@
       linksBlockHeight = rows * 138 + 40;
     }
 
-    const bottomBlockStartY = Math.max(cursorY + 36, footerY - 40 - linksBlockHeight);
+    const hasBottomLinks =
+      Boolean((config.storeUrl || "").trim()) || Boolean((config.telegramUrl || "").trim());
+    const bottomReserve = hasBottomLinks ? 86 : 40;
+    const bottomBlockStartY = Math.max(cursorY + 36, footerY - bottomReserve - linksBlockHeight);
 
     // Optional Poster image centered between title block and download block
     if (config.posterImage) {
@@ -448,6 +497,9 @@
       });
     }
 
+    // Optional bottom Store / Telegram buttons
+    drawOptionalBottomLinks(ctx, theme, config, footerY, linkAnnotations);
+
     // Footer tip
     ctx.fillStyle = theme.footerColor;
     ctx.font = '500 22px "Noto Sans Devanagari", "Inter", sans-serif';
@@ -455,11 +507,7 @@
       count > COVER_MAX_LINKS
         ? 1 + Math.ceil((count - COVER_MAX_LINKS) / EXTRA_PAGE_MAX_LINKS)
         : 1;
-    const footerText =
-      totalPages > 1
-        ? "Google Drive सुरक्षित डाउनलोड • DriveLink PDF • पेज 1 / " + totalPages
-        : "Google Drive सुरक्षित डाउनलोड • DriveLink PDF";
-    ctx.fillText(footerText, CANVAS_WIDTH / 2, footerY);
+    ctx.fillText(buildFooterText(config, 1, totalPages), CANVAS_WIDTH / 2, footerY);
 
     ctx.restore();
 
@@ -576,12 +624,15 @@
       linkAnnotations.push({ rect: toPdfRect(x, y, colW, btnH + 38), uri: item.url });
     });
 
-    // Footer tip
+    // Optional bottom Store / Telegram buttons
     const footerY = CANVAS_HEIGHT - 104;
+    drawOptionalBottomLinks(ctx, theme, config, footerY, linkAnnotations);
+
+    // Footer tip
     ctx.fillStyle = theme.footerColor;
     ctx.font = '500 22px "Noto Sans Devanagari", "Inter", sans-serif';
     ctx.fillText(
-      "Google Drive सुरक्षित डाउनलोड • DriveLink PDF • पेज " + pageNumber + " / " + totalPages,
+      buildFooterText(config, pageNumber, totalPages),
       CANVAS_WIDTH / 2,
       footerY
     );
